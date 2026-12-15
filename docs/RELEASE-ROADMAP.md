@@ -102,4 +102,4 @@ Recorded as they are made.
 | ---- | -------- |
 | 2026-12-15 | Order: Hetzner, iOS, dependencies, security, Carve |
 | 2026-12-15 | iOS: paid Apple Developer account, TestFlight upload from CI, signing validated once locally first |
-| 2026-12-15 | Stack: work and fix each PR individually, cascade changes up the stack, then merge all at once with GitHub's native stacking. Build each PR locally to catch faults early |
+| 2026-12-15 | Stack: follow the pr-stacking skill. Fix each PR at its lowest layer, merge forward one level at a time (never rebase), then merge bottom-up. Build each PR locally to catch faults early |
