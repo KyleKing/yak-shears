@@ -206,7 +206,7 @@ Syncthing advertises both IPv4 and IPv6 addresses for a device. If your network 
 
 ## GitOps Auto-Updates
 
-The server polls `origin/yak-shears-py` every 5 minutes. When the remote is ahead it checks GitHub's check runs for that commit and deploys only a green one, so a commit that broke CI (or is still building) leaves the box on the last commit that worked. A deploy pulls, runs `uv sync --no-dev --frozen`, regenerates the typed template wrappers, and restarts `yak-shears`.
+The server polls `origin/main` every 5 minutes. When the remote is ahead it checks GitHub's check runs for that commit and deploys only a green one, so a commit that broke CI (or is still building) leaves the box on the last commit that worked. A deploy pulls, runs `uv sync --no-dev --frozen`, regenerates the typed template wrappers, and restarts `yak-shears`.
 
 It then polls `http://localhost:8084/auth/status` for 30 seconds. If the new commit never answers, the script resets to the previous commit, redeploys that, and records the bad SHA in `~/.local/state/yak-shears/failed-sha` so the next tick doesn't redeploy it. Delete that file to retry a commit after fixing whatever the server was missing.
 

@@ -92,7 +92,7 @@ write_files:
       set -euo pipefail
 
       REPO=KyleKing/yak-shears
-      BRANCH=yak-shears-py
+      BRANCH=main
       REPO_DIR=/home/yakshears/yak-shears
       HEALTH_URL=http://localhost:8084/auth/status
       # A rolled-back commit still sits at origin/HEAD, so without remembering it
