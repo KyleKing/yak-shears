@@ -12,6 +12,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from yak_shears._auth.middleware import AuthMiddleware
+from yak_shears._auth.origin import OriginCheckMiddleware
 from yak_shears._auth.routes import PUBLIC_PATHS as AUTH_PUBLIC_PATHS
 from yak_shears._auth.routes import ROUTES as AUTH_ROUTES
 from yak_shears._log_utils import log
@@ -95,6 +96,7 @@ def _base_app(static_files: StaticFiles, *, debug: bool = False) -> Starlette:
         exception_handlers={404: not_found},
     )
     app.mount("/static", static_files, name="static")
+    app.add_middleware(OriginCheckMiddleware)
     return app
 
 
