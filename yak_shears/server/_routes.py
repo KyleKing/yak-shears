@@ -88,10 +88,10 @@ class ImmutableStaticFiles(StaticFiles):
         return response
 
 
-def _base_app(static_files: StaticFiles) -> Starlette:
+def _base_app(static_files: StaticFiles, *, debug: bool = False) -> Starlette:
     app = Starlette(
         routes=ROUTES,
-        debug=True,
+        debug=debug,
         exception_handlers={404: not_found},
     )
     app.mount("/static", static_files, name="static")
@@ -104,16 +104,19 @@ def create_app_without_auth() -> Starlette:  # pragma: no cover
     Returns:
         Starlette: The configured Starlette application
     """
-    return _base_app(RevalidateStaticFiles(directory="yak_shears/static"))
+    return _base_app(RevalidateStaticFiles(directory="yak_shears/static"), debug=True)
 
 
-def create_app() -> Starlette:  # pragma: no cover
+def create_app(*, debug: bool = False) -> Starlette:  # pragma: no cover
     """Create and configure the Starlette application.
+
+    Args:
+        debug: Render tracebacks in error responses. Never enable in production
 
     Returns:
         Starlette: The configured Starlette application
     """
-    app = _base_app(ImmutableStaticFiles(directory="yak_shears/static"))
+    app = _base_app(ImmutableStaticFiles(directory="yak_shears/static"), debug=debug)
 
     public_paths = {r"^/$", r"^/favicon.ico$", r"^/static/.+", *AUTH_PUBLIC_PATHS}
     app.add_middleware(AuthMiddleware, public_paths=public_paths)
@@ -127,7 +130,7 @@ def start(
     port: int = 8080,
     *,
     reload: bool = False,
-    no_auth: bool = True,
+    no_auth: bool = False,
     search_db_dir: str | None = None,
 ) -> None:  # pragma: no cover
     """Run the ASGI server with uvicorn.
