@@ -36,13 +36,15 @@ Known hosting TODOs, now resolved or re-scoped:
 Verified defects and hardening, safe to do in parallel with Phase 1. The link-dedupe fix is the foundation for every link, related-notes, and grouping feature in Phases 3-6.
 
 - Duplicate links wipe a note's index: fixed (2026-08-30). `extract_all_links` emits one tuple per occurrence, which violated the `yak_links` primary key in `replace_links`, and the swallowed failure left the note with no backlinks until the next full vault scan. `replace_links` now inserts with `INSERT OR IGNORE`, matching `update_index_batch` on the scan path, covered by `TestLinks::test_repeated_links_survive_the_primary_key`.
-- Session persistence and expiry. `create_session`/`delete_session` (`_auth/storage.py:186-198`) never call `_save()`: restarts log everyone out and a deleted token can resurrect. Also store per-session expiry server-side (the 1-week lifetime lives only in the cookie). Previously judged "not worth it" for single-user; deployment changes that calculus.
-- Make `/auth/logout` POST-only (`_auth/routes.py`) so a cross-origin `<img src>` cannot force logout.
-- Login rate limiting on `login_handler` (`_auth/handlers.py`), or document fail2ban on the login route as the chosen control.
-- Flip `start()`'s `no_auth` default to `False` (`server/_routes.py:130`); the fail-closed guard already exists, so this is now a small change. Make `debug` configurable and default off in `create_app`.
+- Session persistence and expiry: done. A session is an HMAC-signed token that carries its own expiry (`_auth/tokens.py`), and logout writes a revocation entry, so a restart keeps everyone signed in and an expired or forged cookie is refused (`test_expired_and_forged_sessions_are_rejected`).
+- `/auth/logout` is POST-only (done 2026-12-20), sent from a form in the menu.
+- Login rate limiting: done. `login_handler` blocks after 5 failures per IP and email in 5 minutes (`_auth/rate_limit.py`). The counter lives in process memory, so a restart resets it.
+- `start()` serves with auth by default and `create_app` runs with `debug` off (done 2026-12-20). `--no-auth` still needs `--reload` and a loopback host.
 - Offload blocking work: wrap synchronous DuckDB and `rglob` calls in `search_handler` and metadata handlers with `anyio.to_thread`.
 - Narrow swallowed exceptions in `get_frontmatter`, `get_backlinks`, `check_tables_exist`, `ensure_search_index_updated`, `_create_search_result` so corruption is distinguishable from empty results. `check_tables_exist` returning False on a DuckDB lock conflict is the sharp edge: `ensure_search_db_ready` reads it as corruption and unlinks the index, so any second process running while another holds the index open pays a full rebuild (reproduced 2026-09-02, 600 ms over 150 notes). This blocks the agent-facing search CLI below.
-- Lower priority: raise PBKDF2 iterations toward ~600k or move to argon2id; dummy-hash unknown emails in `authenticate_user` to close timing-based user enumeration.
+- Password hashing: PBKDF2-HMAC-SHA256 at 600k iterations, rehashed on the next login for older accounts (done 2026-12-20). Unknown emails are hashed against a dummy to close timing-based enumeration. Open: argon2id, which needs a new dependency (`argon2-cffi` or `pwdlib[argon2]`) and an owner decision.
+- CSRF: done as an `Origin`/`Referer` check on every unsafe method (`_auth/origin.py`), on top of the `SameSite=Strict` session cookie. Not done: per-session tokens. Add them before the approval inbox lands, because that route should not depend on browser header behavior alone.
+- Guest accounts: done (2026-12-20). yak-shears is single-owner. A user is an `owner` or a `guest`, and existing accounts load as owner. A guest reaches only notes whose `shared_with` frontmatter lists their email, through one function every route calls (`authorize` in `_auth/access.py`, owner-only unless a route opts a guest in). Open: attachments inside a shared note (the media routes are owner-only, so a shared note's images do not load for a guest), and hiding the menu links a guest cannot use.
 
 ### Editor draft recovery (UI wiring pending)
 

@@ -36,7 +36,7 @@ This file provides guidance to AI agents when working with code in this reposito
 - `uv run serve` - Start production server
 - `mise run dev` - Start development server with auto-reload and no auth
 - `uv run yak-shears-users list` - List all users
-- `uv run yak-shears-users create <email>` - Create a new user (AI should never run this. Use the test user below instead)
+- `uv run yak-shears-users create <email> [--role guest]` - Create a new user, an owner unless `--role guest` (AI should never run this. Use the test user below instead)
     - Note: the default test user has email: `test@example.com` and password `secure123`
 
 ## Architecture Overview
@@ -69,10 +69,12 @@ yak_shears/
 
 ### Authentication System
 
-- UserStore class manages users and sessions with JSON file persistence
-- Password-based authentication with PBKDF2 hashing
-- Session middleware enforces user authentication
-- User persistence in a JSON file (`.yak-shears-users.json`)
+- UserStore class manages users with JSON file persistence (`.yak-shears-users.json`) and issues signed, expiring session tokens (`_auth/tokens.py`)
+- Password hashes are PBKDF2-HMAC-SHA256, stored as `pbkdf2_sha256$<iterations>$<digest>`. A bare-hex legacy hash still verifies and is rewritten at `PBKDF2_ITERATIONS` on the next login
+- `AuthMiddleware` rejects anonymous requests and puts the user on `request.state.user`. `LocalOwnerMiddleware` stands in for it under `--no-auth` and in tests that mount `ROUTES` directly
+- `OriginCheckMiddleware` refuses unsafe requests whose `Origin` (or `Referer`) is not the served host
+- Roles are `owner` and `guest` (a user record without `role` loads as owner). Every handler calls `await authorize(request, ...)` from `_auth/access.py` before reading the vault. With no keyword arguments the route is owner-only. `note=` admits a guest to one path when its `shared_with` frontmatter lists their email (a miss answers 404), and `listing=True` admits a guest to a page that must filter to shared notes itself. A new route that forgets the call fails `test_every_route_is_owner_only_unless_listed_for_guests`
+- Sharing lives in `_yak/sharing.py`. A guest never sees backlinks, related notes, search, or attachments, because those read across the whole vault
 
 ### Yak Management
 
@@ -180,8 +182,9 @@ A read-mostly integrity report at `/doctor`, covering attachments, filenames, an
 
 ### Login
 
-- Basic username/password
-- Credentials last for 7 days
+- Email and password, throttled per IP and email
+- Sessions last 30 days, set by `YAK_SHEARS_SESSION_DAYS`
+- Log out is a POST from the menu
 
 ### View Yaks
 
