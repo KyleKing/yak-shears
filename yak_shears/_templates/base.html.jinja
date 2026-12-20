@@ -88,7 +88,7 @@
                 <li><a href="/benches" class="nav__link{% if current_route in ('benches', 'streams', 'lists', 'habits') %} nav__link--active{% endif %}" {% if current_route == 'benches' %}aria-current="page"{% endif %}>Benches</a></li>
                 <li><a href="/doctor" class="nav__link{% if current_route == 'doctor' %} nav__link--active{% endif %}" {% if current_route == 'doctor' %}aria-current="page"{% endif %}>Doctor</a></li>
                 <li><a href="/settings" class="nav__link{% if current_route == 'settings' %} nav__link--active{% endif %}" {% if current_route == 'settings' %}aria-current="page"{% endif %}>Settings</a></li>
-                <li><form method="post" action="/auth/logout"><button type="submit" class="nav__link">Log out</button></form></li>
+                {% if current_route != 'login' %}<li><form method="post" action="/auth/logout"><button type="submit" class="nav__link">Log out</button></form></li>{% endif %}
               </ul>
             </nav>
           </details>
