@@ -142,23 +142,27 @@ def test_login_keeps_redirect(auth_client, sample_user):
     assert response.headers["location"] == "/page/abc"
 
 
-def test_logout_get(auth_client, sample_user):
-    """Test GET /auth/logout."""
+def test_logout_is_post_only_and_revokes_the_session(auth_client, sample_user):
+    """A GET cannot log anyone out, and a POST ends the session for the old cookie too."""
     post_login(auth_client)
+    session_cookie = auth_client.cookies["session_id"]
 
-    logout_response = auth_client.get("/auth/logout")
+    assert auth_client.get("/auth/logout").status_code == HTTPStatus.METHOD_NOT_ALLOWED
+    assert auth_client.get("/auth/status").json()["authenticated"] is True
 
-    assert logout_response.status_code == HTTPStatus.TEMPORARY_REDIRECT
+    logout_response = auth_client.post("/auth/logout")
+
+    assert logout_response.status_code == HTTPStatus.SEE_OTHER
     assert logout_response.headers["location"] == "/auth/login"
-    session_cookies = [cookie for cookie in logout_response.cookies if cookie == "session_id"]
-    assert len(session_cookies) == 0, "Expected session cookie to be deleted"
+    auth_client.cookies.set("session_id", session_cookie)
+    assert auth_client.get("/auth/status").json() == {"authenticated": False}
 
 
 def test_logout_when_not_logged_in(auth_client):
     """Test logout when not logged in."""
-    response = auth_client.get("/auth/logout")
+    response = auth_client.post("/auth/logout")
 
-    assert response.status_code == HTTPStatus.TEMPORARY_REDIRECT
+    assert response.status_code == HTTPStatus.SEE_OTHER
     assert response.headers["location"] == "/auth/login"
 
 
