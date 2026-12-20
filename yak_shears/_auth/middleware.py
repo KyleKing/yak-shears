@@ -7,8 +7,10 @@ from beartype.roar import BeartypeDecorHintPep585DeprecationWarning
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
+from starlette.types import Receive, Scope, Send
 
 from . import handlers  # for test mocking
+from .models import HashedPassword, User
 
 # Ignore deprecation warnings only from specific starlette types
 # https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
@@ -46,6 +48,31 @@ with catch_warnings():
             """
             if any(pth.match(request.url.path) for pth in self.public_path_matchers):
                 return await call_next(request)
-            if handlers.get_user_from_session(request):
+            if user := handlers.get_user_from_session(request):
+                request.state.user = user
                 return await call_next(request)
             return RedirectResponse(url=f"/auth/login?redirect={request.url.path}")
+
+
+LOCAL_OWNER: User = {
+    "id": "local",
+    "email": "local@localhost",
+    "display_name": "Local",
+    "role": "owner",
+    "password_hash": HashedPassword(""),
+    "salt": "",
+    "created_at": "",
+    "last_login": None,
+}
+
+
+class LocalOwnerMiddleware:
+    """Treat every request as the owner. For `--no-auth` development and tests only."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            scope.setdefault("state", {})["user"] = LOCAL_OWNER
+        await self._app(scope, receive, send)

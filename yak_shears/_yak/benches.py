@@ -3,6 +3,7 @@
 from starlette.requests import Request
 from starlette.responses import Response
 
+from yak_shears._auth.access import authorize
 from yak_shears._templates import render_benches
 
 from .habits import collect_habits
@@ -10,12 +11,13 @@ from .lists import collect_lists
 from .streams import collect_streams
 
 
-async def benches_handler(_request: Request) -> Response:
+async def benches_handler(request: Request) -> Response:
     """Handle requests to /benches.
 
     Returns:
         The rendered hub with per-kind counts.
     """
+    await authorize(request)
     streams, triage = await collect_streams()
     lists = await collect_lists()
     habits = await collect_habits()

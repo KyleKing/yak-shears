@@ -8,6 +8,7 @@ import pytest
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
+from yak_shears._auth.middleware import LocalOwnerMiddleware
 from yak_shears._log_utils import StageTimer
 from yak_shears._yak.database import close_search_db
 from yak_shears.server._handlers import not_found
@@ -21,7 +22,9 @@ SEARCH_LINE_RE = re.compile(
 
 @pytest.fixture
 def client() -> TestClient:
-    return TestClient(Starlette(routes=ROUTES, debug=True, exception_handlers={404: not_found}))
+    app = Starlette(routes=ROUTES, debug=True, exception_handlers={404: not_found})
+    app.add_middleware(LocalOwnerMiddleware)
+    return TestClient(app)
 
 
 @pytest.mark.parametrize(("query", "expected_results"), [("apple", 2), ("nothingmatcheshere", 0)])

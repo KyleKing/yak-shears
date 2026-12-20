@@ -251,7 +251,7 @@ class TestUserStore:
 
     @pytest.mark.asyncio
     async def test_login_upgrades_a_legacy_hash(self, tmp_path):
-        """A pre-prefix 100000-iteration hash still logs in, and is rewritten at the current cost."""
+        """A user file from before roles and the hash prefix still logs in as owner, and is rewritten at the current cost."""
         path = tmp_path / "users.json"
         salt = generate_salt()
         legacy_hash = hashlib.pbkdf2_hmac("sha256", b"pass123", bytes.fromhex(salt), 100_000).hex()
@@ -267,6 +267,9 @@ class TestUserStore:
         path.write_text(json.dumps({"users": {"u1": user}, "email_to_user_id": {"old@test.com": "u1"}}))
         store = UserStore.load_sync(path)
 
+        migrated = store.get_user_by_email("old@test.com")
+        assert migrated is not None
+        assert migrated["role"] == "owner"
         assert await store.authenticate_user("old@test.com", Password("wrong")) is None
         assert json.loads(path.read_text())["users"]["u1"]["password_hash"] == legacy_hash
         assert await store.authenticate_user("old@test.com", Password("pass123")) is not None

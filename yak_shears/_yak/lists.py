@@ -8,7 +8,6 @@ marker in place, so files round-trip verbatim otherwise.
 import re
 from dataclasses import dataclass, field
 
-
 from yak_shears.frontmatter import parse_frontmatter
 
 from .services import (
@@ -16,6 +15,7 @@ from .services import (
     list_yak_paths,
     yak_lease,
 )
+from .sharing import is_shared_with
 
 _ITEM_RE = re.compile(r"^(\s*[-*+]\s+)\[( |x|X)\]\s+(.*)$")
 
@@ -69,8 +69,8 @@ def _parse_sections(body: str) -> list[ListSection]:
     return sections
 
 
-async def collect_lists() -> list[ListInfo]:
-    """Scan the vault for `type: list` notes.
+async def collect_lists(*, only_shared_with: str | None = None) -> list[ListInfo]:
+    """Scan the vault for `type: list` notes, optionally only those shared with one email.
 
     Returns:
         Lists ordered by name; a list's own title heading never counts as a
@@ -82,6 +82,8 @@ async def collect_lists() -> list[ListInfo]:
         content = await yak_path.read_text()
         meta, body = parse_frontmatter(content)
         if meta.get("type") != "list":
+            continue
+        if only_shared_with is not None and not is_shared_with(meta, only_shared_with):
             continue
         rel_path = yak_path.relative_to(yak_dir).as_posix()
         name = str(meta.get("name") or rel_path)

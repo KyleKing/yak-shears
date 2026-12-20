@@ -50,8 +50,8 @@ async def _create_user_command(args: argparse.Namespace) -> None:
             sys.exit(1)
 
     try:
-        user = await create_user(email, display_name, password)
-        log(f"Successfully created user: {user['email']} ({user['display_name']})")
+        user = await create_user(email, display_name, password, args.role)
+        log(f"Successfully created user: {user['email']} ({user['display_name']}) as {user['role']}")
         log(f"User ID: {user['id']}")
     except ValueError as e:
         log(f"Error: {e}", file=sys.stderr)
@@ -79,6 +79,7 @@ async def _list_users_command(_args: argparse.Namespace) -> None:  # noqa: RUF02
 
         summary = f"""
        Email: {user["email"]}
+        Role: {user["role"]}
 Display Name: {user["display_name"]}
      Created: {created_at}
   Last Login: {last_login}
@@ -122,6 +123,12 @@ async def main() -> None:
     create_parser = subparsers.add_parser("create", help="Create a new user")
     create_parser.add_argument("email", help="User email address")
     create_parser.add_argument("--display-name", help="User display name (defaults to email)")
+    create_parser.add_argument(
+        "--role",
+        choices=["owner", "guest"],
+        default="owner",
+        help="A guest reaches only notes whose `shared_with` frontmatter lists their email",
+    )
     create_parser.add_argument("--password", help="User password intended only for CI")
     create_parser.set_defaults(func=_create_user_command)
 

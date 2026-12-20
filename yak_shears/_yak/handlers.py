@@ -19,6 +19,8 @@ from starlette.responses import (
     Response,
 )
 
+from yak_shears._auth.access import authorize
+from yak_shears._auth.models import User
 from yak_shears._log_utils import StageTimer, log
 from yak_shears._templates import (
     SortBy,
@@ -79,6 +81,7 @@ from yak_shears._yak.services import (
     save_yak,
     yak_lease,
 )
+from yak_shears._yak.sharing import content_shared_with, shared_paths
 from yak_shears.frontmatter import parse_frontmatter
 
 _PALETTE_NAMES = {slot.name for slot in PALETTE}
@@ -120,8 +123,11 @@ class YaksQueryParams:
 
 async def yaks_handler(request: Request) -> Response:
     """Handle requests to /yaks."""
+    user = await authorize(request, listing=True)
     yak_dir = await get_yak_dir()
     all_paths = await list_yak_paths(yak_dir)
+    if user["role"] == "guest":
+        all_paths = await shared_paths(all_paths, user["email"])
     categories = await get_categories(all_paths)
 
     query_params = await YaksQueryParams.from_request(request, categories)
@@ -152,6 +158,7 @@ async def yaks_handler(request: Request) -> Response:
 
 async def new_yak_handler(request: Request) -> Response:
     """Handle requests to /new."""
+    await authorize(request)
     yak_dir = await get_yak_dir()
     if request.method != "POST":
         categories = await get_categories(await list_yak_paths(yak_dir))
@@ -177,6 +184,7 @@ async def new_yak_handler(request: Request) -> Response:
 
 async def settings_handler(request: Request) -> Response:
     """Handle requests to /settings, where categories are pinned to palette slots."""
+    await authorize(request)
     yak_dir = await get_yak_dir()
     categories = await get_categories(await list_yak_paths(yak_dir))
 
@@ -201,7 +209,7 @@ async def settings_handler(request: Request) -> Response:
     )
 
 
-async def _save_edited_yak(request: Request, yak_dir: Path, yak_path_str: str) -> Response:
+async def _save_edited_yak(request: Request, user: User, yak_dir: Path, yak_path_str: str) -> Response:
     """Write the posted content, honouring the lease the editor started from.
 
     Returns:
@@ -210,6 +218,10 @@ async def _save_edited_yak(request: Request, yak_dir: Path, yak_path_str: str) -
     form_data = await request.form()
     content = str(form_data.get("content", ""))
     expected_lease = str(form_data.get("lease", "")) or None
+    if user["role"] == "guest":
+        current, _ = await read_yak(yak_dir, yak_path_str)
+        if content_shared_with(content) != content_shared_with(current):
+            return render_error("Guests cannot change who a note is shared with", status_code=HTTPStatus.FORBIDDEN)
     try:
         lease = await save_yak(yak_dir, yak_path_str, content, expected_lease)
     except StaleYakError as exc:
@@ -235,18 +247,20 @@ async def edit_yak_handler(request: Request) -> Response:
     """Handle requests to /edit."""
     yak_dir = await get_yak_dir()
     yak_path_str = await extract_yak_path(request)
+    user = await authorize(request, note=yak_path_str or None)
 
     if not yak_path_str:
         return render_error("No `yak` path specified")
 
     try:
         if request.method == "POST":
-            return await _save_edited_yak(request, yak_dir, yak_path_str)
+            return await _save_edited_yak(request, user, yak_dir, yak_path_str)
 
         content, category = await read_yak(yak_dir, yak_path_str)
         frontmatter, _ = parse_frontmatter(content)
-        backlinks = get_backlinks(yak_path_str)
-        related = await to_thread.run_sync(_related_rows, yak_path_str)
+        is_owner = user["role"] == "owner"
+        backlinks = get_backlinks(yak_path_str) if is_owner else []
+        related = await to_thread.run_sync(_related_rows, yak_path_str) if is_owner else []
         category_color = slot_css((await load_slots(yak_dir)).get(category, ""))
 
         return render_yak_edit(
@@ -269,6 +283,7 @@ async def edit_yak_handler(request: Request) -> Response:
 
 async def search_handler(request: Request) -> Response:
     """Handle requests to /search."""
+    await authorize(request)
     query = request.query_params.get("query", "").strip()
 
     if not query:
@@ -302,6 +317,7 @@ async def search_handler(request: Request) -> Response:
 
 async def delete_yak_handler(request: Request) -> Response:
     """Handle requests to delete a yak."""
+    await authorize(request)
     yak_dir = await get_yak_dir()
     yak_path_str = await extract_yak_path(request)
 
@@ -319,6 +335,7 @@ async def delete_yak_handler(request: Request) -> Response:
 
 async def yak_preview_handler(request: Request) -> Response:
     """Handle requests for yak preview."""
+    await authorize(request)
     path = request.query_params.get("path", "")
     query = request.query_params.get("query", "")
 
@@ -349,6 +366,7 @@ _LINK_CANDIDATE_LIMIT = 8
 
 async def link_candidates_handler(request: Request) -> Response:
     """Handle GET /api/links: rank notes as targets for a wikilink."""
+    await authorize(request)
     query = request.query_params.get("q", "")
     exclude = request.query_params.get("exclude") or None
 
@@ -376,6 +394,7 @@ _MEDIA_CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "vi
 
 async def media_upload_handler(request: Request) -> Response:
     """Handle POST /media/upload: store one photo/video and return its embed snippet."""
+    await authorize(request)
     yak_dir = await get_yak_dir()
     form_data = await request.form()
 
@@ -406,6 +425,7 @@ async def media_upload_handler(request: Request) -> Response:
 
 
 async def _serve_attachment(request: Request, *, thumb: bool) -> Response:
+    await authorize(request)
     yak_dir = await get_yak_dir()
     category = request.path_params["category"]
     filename = request.path_params["filename"]
@@ -430,8 +450,9 @@ async def thumb_file_handler(request: Request) -> Response:
     return await _serve_attachment(request, thumb=True)
 
 
-async def doctor_handler(request: Request) -> Response:  # noqa: ARG001
+async def doctor_handler(request: Request) -> Response:
     """Report broken media references, orphaned attachments, and naming drift."""
+    await authorize(request)
     yak_dir = await get_yak_dir()
     report = await build_doctor_report(yak_dir)
     filenames = plan_renames(SyncPath(yak_dir))
@@ -451,6 +472,7 @@ async def doctor_handler(request: Request) -> Response:  # noqa: ARG001
 
 async def doctor_fix_filenames_handler(request: Request) -> Response:
     """Rename every migratable yak to the canonical timestamp form."""
+    await authorize(request)
     yak_dir = await get_yak_dir()
     sync_yak_dir = SyncPath(yak_dir)
     plan = plan_renames(sync_yak_dir)

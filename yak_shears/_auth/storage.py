@@ -12,7 +12,7 @@ from typing import Self
 
 from anyio import Path, to_thread
 
-from .models import HashedPassword, Password, SessionId, User
+from .models import HashedPassword, Password, Role, SessionId, User
 from .password import create_password_hash, hash_password, needs_rehash, verify_password
 from .tokens import DEFAULT_REVOCATION_PATH, DEFAULT_SECRET_PATH, TokenSigner
 
@@ -68,6 +68,8 @@ class UserStore:
         except (OSError, json.JSONDecodeError):
             return
         self._users = data.get("users", {})
+        for user in self._users.values():
+            user.setdefault("role", "owner")
         self._email_to_user_id = data.get("email_to_user_id", {})
         self._data_mtime = mtime
 
@@ -84,7 +86,7 @@ class UserStore:
     # -------------------------------------------------------------------------
     # User Management
 
-    async def create_user(self, email: str, display_name: str, password: Password) -> User:
+    async def create_user(self, email: str, display_name: str, password: Password, role: Role = "owner") -> User:
         """Create a new user with email and password.
 
         Returns:
@@ -116,6 +118,7 @@ class UserStore:
             "id": user_id,
             "email": email,
             "display_name": display_name,
+            "role": role,
             "password_hash": password_hash,
             "salt": salt,
             "created_at": now,
@@ -235,13 +238,13 @@ _default_store = UserStore.load_sync()
 
 
 # Module-level functions that delegate to default store
-async def create_user(email: str, display_name: str, password: Password) -> User:
+async def create_user(email: str, display_name: str, password: Password, role: Role = "owner") -> User:
     """Create a new user with email and password.
 
     Returns:
         Newly created User dict.
     """
-    return await _default_store.create_user(email, display_name, password)
+    return await _default_store.create_user(email, display_name, password, role)
 
 
 async def authenticate_user(email: str, password: Password) -> User | None:

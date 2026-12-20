@@ -11,14 +11,14 @@ from starlette.routing import Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from yak_shears._auth.middleware import AuthMiddleware
+from yak_shears._auth.middleware import AuthMiddleware, LocalOwnerMiddleware
 from yak_shears._auth.origin import OriginCheckMiddleware
 from yak_shears._auth.routes import PUBLIC_PATHS as AUTH_PUBLIC_PATHS
 from yak_shears._auth.routes import ROUTES as AUTH_ROUTES
 from yak_shears._log_utils import log
 from yak_shears._yak.routes import ROUTES as YAK_ROUTES
 
-from ._handlers import favicon_handler, not_found, root_handler
+from ._handlers import favicon_handler, forbidden, not_found, root_handler
 
 _CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
@@ -93,7 +93,7 @@ def _base_app(static_files: StaticFiles, *, debug: bool = False) -> Starlette:
     app = Starlette(
         routes=ROUTES,
         debug=debug,
-        exception_handlers={404: not_found},
+        exception_handlers={403: forbidden, 404: not_found},
     )
     app.mount("/static", static_files, name="static")
     app.add_middleware(OriginCheckMiddleware)
@@ -106,7 +106,9 @@ def create_app_without_auth() -> Starlette:  # pragma: no cover
     Returns:
         Starlette: The configured Starlette application
     """
-    return _base_app(RevalidateStaticFiles(directory="yak_shears/static"), debug=True)
+    app = _base_app(RevalidateStaticFiles(directory="yak_shears/static"), debug=True)
+    app.add_middleware(LocalOwnerMiddleware)
+    return app
 
 
 def create_app(*, debug: bool = False) -> Starlette:  # pragma: no cover

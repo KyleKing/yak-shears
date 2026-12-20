@@ -24,10 +24,7 @@ def _derive(password: Password, salt: str, iterations: int) -> str:
 
 
 def _parse_hash(stored: HashedPassword) -> tuple[int, str]:
-    """Split a stored hash into its iteration count and digest.
-
-    A bare hex digest predates the scheme prefix and was always 100000 iterations.
-    """
+    """A bare hex digest predates the scheme prefix and used 100000 iterations."""
     if stored.startswith(_SCHEME_PREFIX):
         _, iterations, digest = stored.split("$")
         return int(iterations), digest

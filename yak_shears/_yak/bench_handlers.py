@@ -14,6 +14,7 @@ from urllib.parse import quote, urlencode
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
+from yak_shears._auth.access import authorize
 from yak_shears._templates import (
     render_error,
     render_habits,
@@ -34,12 +35,13 @@ from .streams import StreamInfo, TaskInfo, UndoInfo, collect_streams
 _UNDO_ACTION_RE = re.compile(r"advance|lower|waiting|state:[a-z-]+|due:(?:clear|\d{4}-\d{2}-\d{2})|stream:[\w./-]+")
 
 
-async def habits_handler(_request: Request) -> Response:
+async def habits_handler(request: Request) -> Response:
     """Handle requests to /habits.
 
     Returns:
         The rendered habit bench.
     """
+    await authorize(request)
     return render_habits(habits=await collect_habits())
 
 
@@ -49,6 +51,7 @@ async def habit_toggle_handler(request: Request) -> Response:
     Returns:
         A redirect back to /habits, or an error page for a bad reference.
     """
+    await authorize(request)
     form = await request.form()
     rel_path = str(form.get("path", ""))
     yak_dir = await get_yak_dir()
@@ -67,13 +70,14 @@ async def habit_toggle_handler(request: Request) -> Response:
     return RedirectResponse("/habits", status_code=303)
 
 
-async def lists_handler(_request: Request) -> Response:
+async def lists_handler(request: Request) -> Response:
     """Handle requests to /lists.
 
     Returns:
         The rendered reference lists page.
     """
-    return render_lists(lists=await collect_lists())
+    user = await authorize(request, listing=True)
+    return render_lists(lists=await collect_lists(only_shared_with=user["email"] if user["role"] == "guest" else None))
 
 
 async def list_toggle_handler(request: Request) -> Response:
@@ -87,6 +91,7 @@ async def list_toggle_handler(request: Request) -> Response:
     """
     form = await request.form()
     rel_path = str(form.get("path", ""))
+    await authorize(request, note=rel_path)
     try:
         ordinals = [int(str(raw)) for raw in form.getlist("ordinal")]
     except ValueError:
@@ -132,6 +137,7 @@ async def streams_handler(request: Request) -> Response:
     Returns:
         The rendered canal view for the focused stream.
     """
+    await authorize(request)
     streams, triage = await collect_streams()
     yak_dir = await get_yak_dir()
     category_colors = await resolve_colors(yak_dir, {stream.category for stream in streams})
@@ -170,6 +176,7 @@ async def board_act_handler(request: Request) -> Response:
         A 303 back to the focused canal carrying the inverse action, or an
         error page for a bad reference or inapplicable action.
     """
+    await authorize(request)
     form = await request.form()
     rel_path = str(form.get("path", ""))
     action = str(form.get("action", ""))
