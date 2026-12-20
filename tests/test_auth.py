@@ -1,10 +1,12 @@
+import hashlib
+import json
 import operator
 import os
 
 import pytest
 
 from yak_shears._auth.models import Password
-from yak_shears._auth.password import generate_salt, hash_password, verify_password
+from yak_shears._auth.password import PBKDF2_ITERATIONS, generate_salt, hash_password, verify_password
 from yak_shears._auth.storage import (
     UserStore,
     authenticate_user,
@@ -246,6 +248,32 @@ class TestUserStore:
         user = await store.create_user("test@test.com", "Test", Password("pass123"))
         assert store.get_user_by_email("test@test.com") == user
         assert store.get_user_by_id(user["id"]) == user
+
+    @pytest.mark.asyncio
+    async def test_login_upgrades_a_legacy_hash(self, tmp_path):
+        """A pre-prefix 100000-iteration hash still logs in, and is rewritten at the current cost."""
+        path = tmp_path / "users.json"
+        salt = generate_salt()
+        legacy_hash = hashlib.pbkdf2_hmac("sha256", b"pass123", bytes.fromhex(salt), 100_000).hex()
+        user = {
+            "id": "u1",
+            "email": "old@test.com",
+            "display_name": "Old",
+            "password_hash": legacy_hash,
+            "salt": salt,
+            "created_at": "2025-01-01T00:00:00+00:00",
+            "last_login": None,
+        }
+        path.write_text(json.dumps({"users": {"u1": user}, "email_to_user_id": {"old@test.com": "u1"}}))
+        store = UserStore.load_sync(path)
+
+        assert await store.authenticate_user("old@test.com", Password("wrong")) is None
+        assert json.loads(path.read_text())["users"]["u1"]["password_hash"] == legacy_hash
+        assert await store.authenticate_user("old@test.com", Password("pass123")) is not None
+
+        rewritten = json.loads(path.read_text())["users"]["u1"]["password_hash"]
+        assert rewritten.startswith(f"pbkdf2_sha256${PBKDF2_ITERATIONS}$")
+        assert await UserStore.load_sync(path).authenticate_user("old@test.com", Password("pass123")) is not None
 
     @pytest.mark.asyncio
     async def test_persistence(self, tmp_path):

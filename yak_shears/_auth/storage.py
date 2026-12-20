@@ -10,10 +10,10 @@ from datetime import UTC, datetime
 from pathlib import Path as SyncPath
 from typing import Self
 
-from anyio import Path
+from anyio import Path, to_thread
 
 from .models import HashedPassword, Password, SessionId, User
-from .password import create_password_hash, hash_password, verify_password
+from .password import create_password_hash, hash_password, needs_rehash, verify_password
 from .tokens import DEFAULT_REVOCATION_PATH, DEFAULT_SECRET_PATH, TokenSigner
 
 DEFAULT_USER_DATA_PATH = SyncPath(__file__).parents[1] / ".yak-shears-users.json"
@@ -136,10 +136,13 @@ class UserStore:
         self._reload_if_changed()
         user = self.get_user_by_email(email)
         if not user:
-            verify_password(password, _DUMMY_SALT, _DUMMY_HASH)
+            await to_thread.run_sync(verify_password, password, _DUMMY_SALT, _DUMMY_HASH)
             return None
 
-        if verify_password(password, user["salt"], HashedPassword(user["password_hash"])):
+        stored = HashedPassword(user["password_hash"])
+        if await to_thread.run_sync(verify_password, password, user["salt"], stored):
+            if needs_rehash(stored):
+                user["password_hash"] = hash_password(password, user["salt"])
             user["last_login"] = datetime.now(tz=UTC).isoformat()
             await self._save()
             return user
