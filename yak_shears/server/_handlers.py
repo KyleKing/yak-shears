@@ -22,6 +22,15 @@ async def not_found(request: Request, exc: Exception) -> HTMLResponse:  # noqa: 
     return render_error("Not Found", status_code=HTTPStatus.NOT_FOUND)
 
 
+async def forbidden(request: Request, exc: Exception) -> HTMLResponse:  # noqa: ARG001,RUF029
+    """Handle 403 errors with a custom page.
+
+    Returns:
+        HTMLResponse with 403 message
+    """
+    return render_error("Forbidden", status_code=HTTPStatus.FORBIDDEN)
+
+
 async def favicon_handler(request: Request) -> Response:  # noqa: ARG001, RUF029
     """Handle favicon.ico requests to prevent 404 errors.
 

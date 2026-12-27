@@ -13,6 +13,7 @@ from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
 from yak_shears import _templates
+from yak_shears._auth.middleware import LocalOwnerMiddleware
 from yak_shears._constants import DEFAULT_REDIRECT
 from yak_shears._yak.database import get_search_db_path
 from yak_shears._yak.services import yak_lease
@@ -49,7 +50,9 @@ def app() -> Starlette:
     Returns:
         Starlette: A test Starlette application
     """
-    return Starlette(routes=ROUTES, debug=True, exception_handlers={404: not_found})
+    app = Starlette(routes=ROUTES, debug=True, exception_handlers={404: not_found})
+    app.add_middleware(LocalOwnerMiddleware)
+    return app
 
 
 @pytest.fixture
@@ -252,7 +255,6 @@ def test_edit_yak_post(client: TestClient, mock_user_session, tmp_path) -> None:
         assert response.status_code == HTTPStatus.OK
         assert not response.text
         assert test_yak.read_text() == "Updated content"
-
 
 
 def _published_lease(html: str) -> str:

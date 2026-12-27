@@ -722,6 +722,7 @@ async def test_dropped_image_uploads_instead_of_embedding(context: BrowserContex
         )
 
     await page.route("**/media/upload", handle_upload)
+    await page.route("**/thumb/**", lambda route: route.fulfill(status=200, content_type="image/jpeg", body=b""))
 
     await page.evaluate('() => window.jar.updateCode("start")')
     await page.evaluate(
@@ -940,6 +941,7 @@ async def test_media_snippet_lands_at_the_caret_without_exec_command(
         )
 
     await page.route("**/media/upload", handle_upload)
+    await page.route("**/thumb/**", lambda route: route.fulfill(status=200, content_type="image/jpeg", body=b""))
 
     await _set_code_and_select(page, "alpha\nbravo\ncharlie", 5, 5)
     await page.evaluate("() => { document.execCommand = () => false; }")

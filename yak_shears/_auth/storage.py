@@ -10,10 +10,10 @@ from datetime import UTC, datetime
 from pathlib import Path as SyncPath
 from typing import Self
 
-from anyio import Path
+from anyio import Path, to_thread
 
-from .models import HashedPassword, Password, SessionId, User
-from .password import create_password_hash, hash_password, verify_password
+from .models import HashedPassword, Password, Role, SessionId, User
+from .password import create_password_hash, hash_password, needs_rehash, verify_password
 from .tokens import API_TOKEN_TTL_SECONDS, DEFAULT_REVOCATION_PATH, DEFAULT_SECRET_PATH, TokenSigner
 
 DEFAULT_USER_DATA_PATH = SyncPath(__file__).parents[1] / ".yak-shears-users.json"
@@ -68,6 +68,8 @@ class UserStore:
         except (OSError, json.JSONDecodeError):
             return
         self._users = data.get("users", {})
+        for user in self._users.values():
+            user.setdefault("role", "owner")
         self._email_to_user_id = data.get("email_to_user_id", {})
         self._data_mtime = mtime
 
@@ -84,7 +86,7 @@ class UserStore:
     # -------------------------------------------------------------------------
     # User Management
 
-    async def create_user(self, email: str, display_name: str, password: Password) -> User:
+    async def create_user(self, email: str, display_name: str, password: Password, role: Role = "owner") -> User:
         """Create a new user with email and password.
 
         Returns:
@@ -116,6 +118,7 @@ class UserStore:
             "id": user_id,
             "email": email,
             "display_name": display_name,
+            "role": role,
             "password_hash": password_hash,
             "salt": salt,
             "created_at": now,
@@ -136,10 +139,13 @@ class UserStore:
         self._reload_if_changed()
         user = self.get_user_by_email(email)
         if not user:
-            verify_password(password, _DUMMY_SALT, _DUMMY_HASH)
+            await to_thread.run_sync(verify_password, password, _DUMMY_SALT, _DUMMY_HASH)
             return None
 
-        if verify_password(password, user["salt"], HashedPassword(user["password_hash"])):
+        stored = HashedPassword(user["password_hash"])
+        if await to_thread.run_sync(verify_password, password, user["salt"], stored):
+            if needs_rehash(stored):
+                user["password_hash"] = hash_password(password, user["salt"])
             user["last_login"] = datetime.now(tz=UTC).isoformat()
             await self._save()
             return user
@@ -240,13 +246,13 @@ _default_store = UserStore.load_sync()
 
 
 # Module-level functions that delegate to default store
-async def create_user(email: str, display_name: str, password: Password) -> User:
+async def create_user(email: str, display_name: str, password: Password, role: Role = "owner") -> User:
     """Create a new user with email and password.
 
     Returns:
         Newly created User dict.
     """
-    return await _default_store.create_user(email, display_name, password)
+    return await _default_store.create_user(email, display_name, password, role)
 
 
 async def authenticate_user(email: str, password: Password) -> User | None:

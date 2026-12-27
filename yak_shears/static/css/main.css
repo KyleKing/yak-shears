@@ -528,6 +528,14 @@ p {
 		transform var(--throw);
 }
 
+button.nav__link {
+	width: 100%;
+	background: none;
+	font-family: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
 .nav__link:hover {
 	background: var(--panel);
 	border-color: var(--engrave);

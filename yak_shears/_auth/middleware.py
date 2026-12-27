@@ -7,8 +7,10 @@ from beartype.roar import BeartypeDecorHintPep585DeprecationWarning
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
+from starlette.types import Receive, Scope, Send
 
 from . import handlers  # for test mocking
+from .models import HashedPassword, User
 
 # A client of these paths is a program, which wants a status it can act on rather
 # than a login page to follow.
@@ -50,7 +52,8 @@ with catch_warnings():
             """
             if any(pth.match(request.url.path) for pth in self.public_path_matchers):
                 return await call_next(request)
-            if handlers.get_user_from_session(request):
+            if user := handlers.get_user_from_session(request):
+                request.state.user = user
                 return await call_next(request)
             if request.url.path.startswith(API_PATH_PREFIX):
                 return JSONResponse(
@@ -59,3 +62,27 @@ with catch_warnings():
                     headers={"WWW-Authenticate": "Bearer"},
                 )
             return RedirectResponse(url=f"/auth/login?redirect={request.url.path}")
+
+
+LOCAL_OWNER: User = {
+    "id": "local",
+    "email": "local@localhost",
+    "display_name": "Local",
+    "role": "owner",
+    "password_hash": HashedPassword(""),
+    "salt": "",
+    "created_at": "",
+    "last_login": None,
+}
+
+
+class LocalOwnerMiddleware:
+    """Treat every request as the owner. For `--no-auth` development and tests only."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            scope.setdefault("state", {})["user"] = LOCAL_OWNER
+        await self._app(scope, receive, send)
