@@ -17,7 +17,7 @@ Evidence gathered 2026-12-15 from the repo only (the server was not contacted):
 - [x] Change `BRANCH` to `main` in `cloud-config.yaml`
 - [x] Apply the same change to the live script over SSH (2026-12-15). `uv sync` and a service restart were also needed because the reset made the script see no update
 - [x] Update `docs/DEPLOYMENT.md`. PLAN.md and DEPLOY_LOG.md are dated logs and stay as written
-- [ ] Push `fc432c6` and `06f24ee` to `main` and watch GitOps deploy them within 5 minutes. Open until that lands and watch GitOps deploy it (closes the open item in DEPLOY_LOG)
+- [x] Push to `main` and watch GitOps deploy it (2026-12-15: `dcdbfd7` deployed by the timer after CI went green, `/auth/status` 200)
 - [x] The box tracked `yak-shears-py` at `1e25c8f`, a docs-only commit on no remote. Cherry-picked it here as `06f24ee`, reset the box to `origin/main` (`6aa7fef`)
 
 ## 1. iOS and macOS app
@@ -27,8 +27,9 @@ State: 10 stacked PRs, [#15](https://github.com/KyleKing/yak-shears/pull/15) thr
 Targets iOS 26 and macOS 26, Xcode 26.6, XcodeGen spec at `apple/project.yml`, bundle prefix `me.kyleking`. Extensions: share, widgets, App Intents.
 
 - [ ] Choose the signing and distribution path (see the decision recorded below)
-- [ ] Choose how to land the stack (merge bottom-up into `main`, merge-forward rather than rebase)
-- [ ] Build and run on the simulator locally from the top of the stack
+- [x] Choose how to land the stack (pr-stacking skill: merge-forward, never rebase, merge bottom-up)
+- [~] Build and run on the simulator locally, bottom-up, merging forward and pushing as each PR passes. Done through [#16](https://github.com/KyleKing/yak-shears/pull/16) (iPhone 17, iOS 26.4). Next: #17 and up
+  - Local tooling: `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (`xcode-select` points at the Command Line Tools), `brew install xcodegen`, and use the iOS 26.4 simulators because the iOS 18.2 ones cannot run the app. Local Xcode is 27.1 against the 26.6 pin
 - [ ] Run on a physical device (needs a team for the App Group, widgets, and App Intents entitlements)
 - [ ] Enroll in the Apple Developer Program (annual)
 - [ ] Register the bundle IDs and the App Group in the developer portal

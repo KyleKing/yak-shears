@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from yak_shears.server._routes import cli
+from yak_shears.server._routes import cli, start
 
 
 @pytest.mark.parametrize(
@@ -77,3 +77,12 @@ def test_cli_help_displays_usage(capsys):
     assert "--reload" in captured.out
     assert "--no-auth" in captured.out
     assert "--search-db-dir" in captured.out
+
+
+def test_start_runs_with_auth_unless_told_otherwise():
+    """Bare `start()` serves the authenticated app, never the open dev app."""
+    with patch("yak_shears.server._routes.uvicorn.run") as mock_run:
+        start()
+
+    served = mock_run.call_args.args[0]
+    assert any(middleware.cls.__name__ == "AuthMiddleware" for middleware in served.user_middleware)

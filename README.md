@@ -43,6 +43,28 @@ My personal note taking app, but you probably want to use one of these primarily
 | _[Digital Gardens](https://github.com/MaggieAppleton/digital-gardeners)_                  | "Resources, links, projects, and ideas for gardeners tending their digital notes on the public interwebs"                                   |
 | Open Source hosted on [Pika Pods](https://www.pikapods.com/apps#notes)                    | Supports self-hosting of Memos, [linkding](https://github.com/sissbruecker/linkding), etc.                                                  |
 
+## Accounts and sharing
+
+yak-shears has one owner. Every account made before roles existed is an owner, and an owner reaches everything.
+
+A guest reaches only the notes that list their email in a `shared_with` frontmatter field, and can read and edit those (and tick items on a shared `type: list` note). They cannot create or delete notes, search, or open any other page. Add a guest and share a note:
+
+```sh
+uv run yak-shears-users create spouse@example.com --role guest
+```
+
+```
+---
+type: list
+name: Groceries
+shared_with: spouse@example.com
+---
+```
+
+`shared_with` takes one address or a list (`[a@example.com, b@example.com]`). A guest cannot change a note's `shared_with`. Remove an address to unshare, or run `yak-shears-users delete` to remove the account.
+
+Sessions last 30 days (`YAK_SHEARS_SESSION_DAYS`). State-changing requests must carry a same-origin `Origin` or `Referer` header.
+
 ## Screenshots
 
 These predate the console redesign (see [DESIGN.md](./docs/DESIGN.md)) and are regenerated once it covers every page.

@@ -132,6 +132,7 @@ def mock_user_session():
                 "id": "test_user_id",
                 "email": "test@web.site",
                 "display_name": "Test User",
+                "role": "owner",
                 "password_hash": HashedPassword("123"),
                 "salt": "abc",
                 "created_at": "2025-05-30T19:52:12.943795+00:00",

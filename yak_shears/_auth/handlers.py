@@ -110,13 +110,13 @@ async def logout_handler(request: Request) -> Response:  # noqa: RUF029
         request: The incoming request
 
     Returns:
-        Response: Redirect to home page
+        Response: Redirect to the login page
     """
     session_id = request.cookies.get("session_id")
     if session_id:
         storage.delete_session(session_id)
 
-    response = RedirectResponse(url="/auth/login")
+    response = RedirectResponse(url="/auth/login", status_code=HTTPStatus.SEE_OTHER)
     response.delete_cookie("session_id")
     return response
 
