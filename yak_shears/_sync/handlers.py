@@ -16,6 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 from yak_shears._auth import storage
+from yak_shears._auth.access import authorize
 from yak_shears._auth.handlers import get_user_from_session, request_token
 from yak_shears._auth.models import Password
 from yak_shears._auth.rate_limit import login_limiter
@@ -97,6 +98,8 @@ async def token_create_handler(request: Request) -> Response:
         login_limiter.register_failure(limit_key)
         return _error("Invalid email or password", HTTPStatus.UNAUTHORIZED)
     login_limiter.reset(limit_key)
+    if user["role"] != "owner":
+        return _error("The sync API is for owners", HTTPStatus.FORBIDDEN)
 
     return JSONResponse(
         {"token": storage.create_api_token(user["id"]), "expires_in": API_TOKEN_TTL_SECONDS},
@@ -110,13 +113,15 @@ async def token_delete_handler(request: Request) -> Response:  # noqa: RUF029
     Returns:
         204 once revoked, 401 when the request carries no valid token.
     """
-    if not get_user_from_session(request) or not (token := request_token(request)):
+    if not (user := get_user_from_session(request)) or not (token := request_token(request)):
         return _error("Authentication required", HTTPStatus.UNAUTHORIZED)
+    if user["role"] != "owner":
+        return _error("The sync API is for owners", HTTPStatus.FORBIDDEN)
     storage.delete_session(token)
     return Response(status_code=HTTPStatus.NO_CONTENT)
 
 
-async def manifest_handler(request: Request) -> Response:  # noqa: ARG001
+async def manifest_handler(request: Request) -> Response:
     """Handle GET /api/v1/yaks: every yak's path, lease, and modification time.
 
     A client diffs this against the leases it last synced: a changed lease is a
@@ -125,6 +130,7 @@ async def manifest_handler(request: Request) -> Response:  # noqa: ARG001
     Returns:
         JSON object with a `yaks` list.
     """
+    await authorize(request)
     entries = await build_manifest(await get_yak_dir())
     return JSONResponse({"yaks": [{"path": e.path, "lease": e.lease, "modified": e.modified} for e in entries]})
 
@@ -135,6 +141,7 @@ async def yak_get_handler(request: Request) -> Response:
     Returns:
         The yak as text/plain, or 404.
     """
+    await authorize(request)
     try:
         content, _ = await read_yak(await get_yak_dir(), request.path_params["path"])
     except (FileNotFoundError, YakPathError) as exc:
@@ -152,6 +159,7 @@ async def yak_put_handler(request: Request) -> Response:
         201 or 200 with the new ETag; 412 with the current text on a conflict;
         404 when updating a yak that was deleted; 428 without a precondition.
     """
+    await authorize(request)
     relative_path = request.path_params["path"]
     body = await request.body()
     if len(body) > MAX_YAK_BYTES:
@@ -182,6 +190,7 @@ async def yak_delete_handler(request: Request) -> Response:
         204 once deleted; 412 with the current text when it changed since;
         404 when already gone; 428 without If-Match.
     """
+    await authorize(request)
     expected_lease = _parse_lease(request.headers.get("If-Match"))
     if expected_lease is None:
         return _error("Send If-Match with the lease being deleted", HTTPStatus.PRECONDITION_REQUIRED)

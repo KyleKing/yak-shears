@@ -13,6 +13,7 @@ from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
 from tests.conftest import set_yak_shears_dir
+from yak_shears._auth.middleware import LocalOwnerMiddleware
 from yak_shears.server._routes import ROUTES
 
 TASK = """---
@@ -64,7 +65,9 @@ def _lease(html: str, name: str) -> str:
 
 @pytest.fixture
 def client() -> TestClient:
-    return TestClient(Starlette(routes=ROUTES, debug=True), follow_redirects=False)
+    app = Starlette(routes=ROUTES, debug=True)
+    app.add_middleware(LocalOwnerMiddleware)
+    return TestClient(app, follow_redirects=False)
 
 
 @pytest.fixture
