@@ -8,8 +8,8 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done, `[?]` claim not yet verified.
 
 Order: iOS stack, dependencies, security, Carve. Section 0 is done.
 
-1. Climb the stack from [#17](https://github.com/KyleKing/yak-shears/pull/17). For each PR, merge the base into it, run `swift test --package-path apple/YakShearsKit`, run `xcodegen generate --spec apple/project.yml`, build for iOS Simulator and macOS, then push without force. Order: #17, #18, 06a to 06e ([#19](https://github.com/KyleKing/yak-shears/pull/19) to [#23](https://github.com/KyleKing/yak-shears/pull/23)), then [#24](https://github.com/KyleKing/yak-shears/pull/24). Fix faults at the lowest PR and merge forward
-2. Check `gh pr checks` on #15 and #16 after the merge-forward pushes
+1. Climb the stack from [#18](https://github.com/KyleKing/yak-shears/pull/18) (#15 to #17 are merged forward and pushed). For each PR, merge the base into it, run `swift test --package-path apple/YakShearsKit`, run `xcodegen generate --spec apple/project.yml`, build for iOS Simulator and macOS, then push without force. Order: #18, 06a to 06e ([#19](https://github.com/KyleKing/yak-shears/pull/19) to [#23](https://github.com/KyleKing/yak-shears/pull/23)), then [#24](https://github.com/KyleKing/yak-shears/pull/24). Fix faults at the lowest PR and merge forward
+2. Check `gh pr checks` on #15 to #17 after the merge-forward pushes
 3. Read the `Freshness` workflow failure on `6aa7fef` and the Dependabot alerts GitHub printed on push
 4. Validate signing locally in Xcode with a paid team, then run on a physical device
 5. Enroll in the Apple Developer Program, register the bundle IDs and App Group, create the App Store Connect API key, add the CI secrets, and ship a first TestFlight build
@@ -44,7 +44,8 @@ Targets iOS 26 and macOS 26, Xcode 26.6, XcodeGen spec at `apple/project.yml`, b
 
 - [ ] Choose the signing and distribution path (see the decision recorded below)
 - [x] Choose how to land the stack (pr-stacking skill: merge-forward, never rebase, merge bottom-up)
-- [~] Build and run on the simulator locally, bottom-up, merging forward and pushing as each PR passes. Done through [#16](https://github.com/KyleKing/yak-shears/pull/16) (iPhone 17, iOS 26.4). Next: #17 and up
+- [~] Build and run on the simulator locally, bottom-up, merging forward and pushing as each PR passes. Done through [#17](https://github.com/KyleKing/yak-shears/pull/17) (iPhone 17, iOS 26.4 for #16, build only for #17). Next: #18 and up
+  - Merging `main` into #15 (2026-12-26) showed the sync API bypassed the owner and guest roles: a guest could mint a token and read the vault. Fixed in #15 (handlers call `authorize`, token exchange refuses guests) and the origin check now passes cookie-less `/api/v1/` requests, which a native client needs. Regenerate the gitignored template wrapper after any merge (`uv run types-for-jinja wrapper`) or the login e2e tests fail
   - Local tooling: `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (`xcode-select` points at the Command Line Tools), `brew install xcodegen`, and use the iOS 26.4 simulators because the iOS 18.2 ones cannot run the app. Local Xcode is 27.1 against the 26.6 pin
 - [ ] Run on a physical device (needs a team for the App Group, widgets, and App Intents entitlements)
 - [ ] Enroll in the Apple Developer Program (annual)
