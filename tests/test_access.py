@@ -1,5 +1,6 @@
 """Whole-app tests: sessions, cross-origin refusal, and what each role can reach."""
 
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
@@ -193,12 +194,14 @@ def test_guest_ticks_a_shared_list_item_and_nothing_else(guest: TestClient, vaul
 
 GUEST_ROUTES = {"/yaks", "/lists", "/lists/toggle", "/edit"}
 PUBLIC_ROUTES = {"/", "/favicon.ico"}
+CREDENTIAL_EXCHANGE = ("POST", "/api/v1/token")
 OWNER_ONLY_ROUTES = [
-    (route.path.format(category="x", filename="x"), min((route.methods or {"GET"}) - {"HEAD", "OPTIONS"}))
+    (re.sub(r"\{\w+(:\w+)?\}", "x", route.path), min((route.methods or {"GET"}) - {"HEAD", "OPTIONS"}))
     for route in ROUTES
     if route.path not in GUEST_ROUTES | PUBLIC_ROUTES
     and not route.path.startswith("/auth/")
 ]
+OWNER_ONLY_ROUTES.remove((CREDENTIAL_EXCHANGE[1], CREDENTIAL_EXCHANGE[0]))
 
 
 @pytest.mark.parametrize(("path", "method"), OWNER_ONLY_ROUTES, ids=[f"{m} {p}" for p, m in OWNER_ONLY_ROUTES])
@@ -207,3 +210,10 @@ def test_every_route_is_owner_only_unless_listed_for_guests(
 ) -> None:
     assert guest.request(method, path, headers=SAME_ORIGIN).status_code == HTTPStatus.FORBIDDEN
     assert owner.request(method, path, headers=SAME_ORIGIN).status_code != HTTPStatus.FORBIDDEN
+
+
+def test_guest_cannot_trade_credentials_for_a_sync_token(guest: TestClient) -> None:
+    refused = guest.post(
+        "/api/v1/token", json={"email": GUEST_EMAIL, "password": GUEST_PASSWORD}, headers=SAME_ORIGIN
+    )
+    assert refused.status_code == HTTPStatus.FORBIDDEN

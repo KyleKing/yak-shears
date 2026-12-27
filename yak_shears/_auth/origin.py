@@ -6,6 +6,8 @@ from starlette.datastructures import Headers
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .middleware import API_PATH_PREFIX
+
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -21,6 +23,7 @@ class OriginCheckMiddleware:
     """Refuse unsafe requests whose Origin (or Referer) is not the host being served.
 
     A request declaring neither is refused, so a browser that omits both fails closed.
+    An API request carrying no cookie has no ambient credential to forge, so native clients pass.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -32,6 +35,9 @@ class OriginCheckMiddleware:
             return
 
         headers = Headers(scope=scope)
+        if scope["path"].startswith(API_PATH_PREFIX) and "cookie" not in headers:
+            await self._app(scope, receive, send)
+            return
         declared = _declared_host(headers)
         if declared and declared == headers.get("host"):
             await self._app(scope, receive, send)
