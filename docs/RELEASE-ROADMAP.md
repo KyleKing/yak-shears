@@ -4,6 +4,22 @@ Tracks the work between "stacked iOS PRs exist" and "Yak Shears runs on Carve wi
 
 Status: `[ ]` open, `[~]` in progress, `[x]` done, `[?]` claim not yet verified.
 
+## Next steps
+
+Order: iOS stack, dependencies, security, Carve. Section 0 is done.
+
+1. Climb the stack from [#17](https://github.com/KyleKing/yak-shears/pull/17). For each PR, merge the base into it, run `swift test --package-path apple/YakShearsKit`, run `xcodegen generate --spec apple/project.yml`, build for iOS Simulator and macOS, then push without force. Order: #17, #18, 06a to 06e ([#19](https://github.com/KyleKing/yak-shears/pull/19) to [#23](https://github.com/KyleKing/yak-shears/pull/23)), then [#24](https://github.com/KyleKing/yak-shears/pull/24). Fix faults at the lowest PR and merge forward
+2. Check `gh pr checks` on #15 and #16 after the merge-forward pushes
+3. Read the `Freshness` workflow failure on `6aa7fef` and the Dependabot alerts GitHub printed on push
+4. Validate signing locally in Xcode with a paid team, then run on a physical device
+5. Enroll in the Apple Developer Program, register the bundle IDs and App Group, create the App Store Connect API key, add the CI secrets, and ship a first TestFlight build
+6. Merge the stack into `main` bottom-up (`gh stack merge` if it is a native stack, else retarget each PR to `main` and merge `main` forward)
+7. Dependency updates (section 2), starting with the majors that carry a changelog risk (`duckdb`, `pillow`, `pygls`)
+8. Verify the `[?]` security claims on the box, then apply the ones that hold (section 4)
+9. Carve (section 3), gated on library releases and a `djot-fmt` replacement
+
+Open questions for the user are listed in the Decisions table.
+
 ## 0. Hetzner deploys the wrong branch
 
 Evidence gathered 2026-12-15 from the repo only (the server was not contacted):
